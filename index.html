@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT Solutions — Device Health Report</title>
+<style>
+  :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #e2e8f0; --muted: #94a3b8; --red: #ef4444; --orange: #f97316; --yellow: #eab308; --green: #22c55e; --blue: #3b82f6; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 20px; max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 24px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .metric { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .metric-label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-value { font-size: 1.8rem; font-weight: 700; margin-top: 4px; }
+  .metric-value.red { color: var(--red); }
+  .metric-value.orange { color: var(--orange); }
+  .metric-value.green { color: var(--green); }
+  .metric-value.blue { color: var(--blue); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+  thead { background: #0f172a; }
+  th { padding: 10px 12px; text-align: left; color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+  td { padding: 8px 12px; border-top: 1px solid var(--border); white-space: nowrap; }
+  tr:hover { background: rgba(59, 130, 246, 0.05); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+  .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+  .badge-orange { background: rgba(249,115,22,0.15); color: var(--orange); }
+  .badge-yellow { background: rgba(234,179,8,0.15); color: var(--yellow); }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-blue { background: rgba(59,130,246,0.15); color: var(--blue); }
+  .badge-gray { background: rgba(148,163,184,0.15); color: var(--muted); }
+  .bar { height: 6px; border-radius: 3px; background: var(--border); position: relative; min-width: 60px; }
+  .bar-fill { height: 100%; border-radius: 3px; position: absolute; left: 0; top: 0; }
+  .section-title { font-size: 1.1rem; margin: 24px 0 12px; }
+  .trend-up { color: var(--red); }
+  .trend-down { color: var(--green); }
+  .trend-flat { color: var(--muted); }
+  .responsive-table { overflow-x: auto; }
+  @media (max-width: 768px) { body { padding: 12px; } .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .footer { color: var(--muted); font-size: 0.75rem; margin-top: 24px; text-align: center; padding: 12px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<h1>📊 IoT Solutions — Device Health Report</h1>
+<p class="subtitle" id="generated">Период: последние 90 дней</p>
+
+<div class="metrics" id="metrics"></div>
+
+<h2 class="section-title">🔴 Проблемные устройства (оплата прошла, выдача не подтверждена)</h2>
+<div class="responsive-table">
+  <table id="problem-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Точка</th>
+        <th>Владелец</th>
+        <th>Прошивка</th>
+        <th>Статус</th>
+        <th>Пробл. 90д</th>
+        <th>30д</th>
+        <th>7д</th>
+        <th>Тренд</th>
+        <th>Потери (сом)</th>
+        <th>Offline 90д</th>
+        <th>Всего TX 90д</th>
+        <th>% проблемных</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<h2 class="section-title">👤 По владельцам (кому звонить / куда ехать)</h2>
+<div class="responsive-table">
+  <table id="owner-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Владелец</th>
+        <th>Email</th>
+        <th>Устройств</th>
+        <th>Проблемных</th>
+        <th>Пробл. TX 90д</th>
+        <th>30д</th>
+        <th>7д</th>
+        <th>Тренд</th>
+        <th>Потери (сом)</th>
+        <th>Точки</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<div class="footer" id="footer"></div>
+
+<script>
+const SUMMARY = {"total_devices":113,"active_devices":81,"problem_devices":81,"problem_tx_90d":1172,"lost_som_90d":80086,"total_tx_90d":189396};
+
+const OWNERS = [{"owner": "mazamatov", "email": "azamatovmirzat@gmail.com", "problem_devices": 10, "total_devices": 10, "prob_tx_90d": 1360, "prob_30d": 360, "prob_7d": 150, "lost_som": 120380, "assets": "ИП Азаматов 1, ИП Азаматов 10, ИП Азаматов 11, ИП Азаматов  12, ИП Азаматов 13, ИП Азаматов 14, ИП Азаматов 2, ИП Азаматов 5, ИП Азаматов 7, ИП Азаматов 9"}, {"owner": "asylbekov", "email": "muratasylbekov45@gmail.com", "problem_devices": 5, "total_devices": 5, "prob_tx_90d": 365, "prob_30d": 165, "prob_7d": 85, "lost_som": 33210, "assets": "Самомой 1, Самомой 2, Самомой 3, Самомой 4, Самомой 5"}, {"owner": "kubanychbekuulu", "email": "kuba.chyngyz971507@gmail.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 357, "prob_30d": 165, "prob_7d": 30, "lost_som": 28230, "assets": "ИП Кубанычбек уулу 1, ИП Кубанычбек уулу 2, ИП Кубанычбек уулу 3"}, {"owner": "dzhakypov", "email": "n0313363031@gmail.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 309, "prob_30d": 33, "prob_7d": 12, "lost_som": 12423, "assets": "Baksaray 2, Bassein 1, GLYFE GYM"}, {"owner": "saidbekovemirlan", "email": "saidbekov001e@icloud.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 303, "prob_30d": 291, "prob_7d": 129, "lost_som": 21216, "assets": "ИП Саидбеков 3 - тест на замену, Пена+ 1, Пена+ 2"}, {"owner": "chekirov", "email": "nurbaeva.anara98@gmail.com", "problem_devices": 4, "total_devices": 4, "prob_tx_90d": 168, "prob_30d": 148, "prob_7d": 0, "lost_som": 15264, "assets": "Karakol 1, karakol 2, karakol 3, karakol 4"}, {"owner": "mambetkalievmelis", "email": "rysbek1112@mail.ru", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 153, "prob_30d": 33, "prob_7d": 6, "lost_som": 8160, "assets": "Каниет 1, Каниет 2, Каниет 3"}, {"owner": "Azizov", "email": "Azizovazimbek05@gmail.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 117, "prob_30d": 84, "prob_7d": 33, "lost_som": 7050, "assets": "ИП Азизов 1, ИП Азизов 2, ИП Азизов 3"}, {"owner": "usubalieva", "email": "fatimakarabalta@gmail.com", "problem_devices": 4, "total_devices": 4, "prob_tx_90d": 104, "prob_30d": 52, "prob_7d": 16, "lost_som": 8020, "assets": "ИП Усубалиева 1, ИП Усубалиева 2, ИП Усубалиева 3, ИП Усубалиева 4"}, {"owner": "kuvanychbekov", "email": "ala.arca.tc@gmail.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 93, "prob_30d": 69, "prob_7d": 3, "lost_som": 8085, "assets": "ИП Куванычбек 2, ИП Куванычбеков 1, ИП Куванычбеков 3"}, {"owner": "madelov", "email": "Madelov77@gmail.com", "problem_devices": 1, "total_devices": 2, "prob_tx_90d": 90, "prob_30d": 84, "prob_7d": 70, "lost_som": 1340, "assets": "Бахила Вендинг"}, {"owner": "Zholmatov", "email": "erik124700@gmail.com", "problem_devices": 4, "total_devices": 4, "prob_tx_90d": 88, "prob_30d": 84, "prob_7d": 60, "lost_som": 3720, "assets": "3.3, 4.4, Эрбол 1.1, Эрбол 2.2"}, {"owner": "isaev", "email": "bakytbekisaev1984@gmail.com", "problem_devices": 4, "total_devices": 5, "prob_tx_90d": 85, "prob_30d": 45, "prob_7d": 30, "lost_som": 5100, "assets": "ИП Исаев 1, ИП Исаев 2, ИП Исаев 3, ИП Исаев 5"}, {"owner": "kuttubaeva", "email": "mail2@dot.com", "problem_devices": 2, "total_devices": 2, "prob_tx_90d": 84, "prob_30d": 36, "prob_7d": 8, "lost_som": 5176, "assets": "Автомойка Назар 1, Автомойка Назар 2"}, {"owner": "tamanbaev", "email": "mail3@dot.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 57, "prob_30d": 0, "prob_7d": 0, "lost_som": 2811, "assets": "Таманбаев 1, Таманбаев 2, Таманбаев 3"}, {"owner": "baygazieva", "email": "Nurjamalbaigazieva@gmail.com", "problem_devices": 2, "total_devices": 2, "prob_tx_90d": 50, "prob_30d": 2, "prob_7d": 2, "lost_som": 3678, "assets": "Ауца главный корпус, Ауца колледж"}, {"owner": "tretyakov", "email": "vladimir982800@gmail.com", "problem_devices": 4, "total_devices": 4, "prob_tx_90d": 28, "prob_30d": 4, "prob_7d": 4, "lost_som": 2124, "assets": "coffee 1 Касабланка, Coffee 2 Альтаир, Coffee #3 Premium, Coffee #4 Военторг"}, {"owner": "duisheev", "email": "bakytbek06@icloud.com", "problem_devices": 1, "total_devices": 2, "prob_tx_90d": 26, "prob_30d": 16, "prob_7d": 4, "lost_som": 2846, "assets": "ИП Дуйшеев 2"}, {"owner": "ksaralaev", "email": "karalaev.k@icloud.com", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 24, "prob_30d": 15, "prob_7d": 5, "lost_som": 720, "assets": "Ростомер 1"}, {"owner": "kerim", "email": "khihiza216@gmail.com", "problem_devices": 3, "total_devices": 3, "prob_tx_90d": 21, "prob_30d": 21, "prob_7d": 12, "lost_som": 1080, "assets": "Кристал 1, Кристал 2, Кристал 3"}, {"owner": "omuralieva", "email": "omuralieva@mail.com", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 18, "prob_30d": 6, "prob_7d": 3, "lost_som": 1451, "assets": "ИП Омуралиева"}, {"owner": "aijan.japarova", "email": "mail1@dot.com", "problem_devices": 1, "total_devices": 2, "prob_tx_90d": 14, "prob_30d": 2, "prob_7d": 0, "lost_som": 1280, "assets": "Кресло 2"}, {"owner": "tagaibekov", "email": "mail4@dot.com", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 12, "prob_30d": 3, "prob_7d": 0, "lost_som": 430, "assets": "ИП Тагайбеков 2 - новый"}, {"owner": "konushbekov", "email": "maku-003@mail.ru", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 12, "prob_30d": 12, "prob_7d": 3, "lost_som": 1145, "assets": "Тамга"}, {"owner": "ayudilashim", "email": "tima.ashimov46@mail.ru", "problem_devices": 1, "total_devices": 2, "prob_tx_90d": 12, "prob_30d": 12, "prob_7d": 0, "lost_som": 360, "assets": "ИП Абдилашим 2"}, {"owner": "Aitmatov", "email": "ajtmatovzenisbek7@gmail.com", "problem_devices": 2, "total_devices": 3, "prob_tx_90d": 9, "prob_30d": 0, "prob_7d": 0, "lost_som": 180, "assets": "Силомер, Силомер 2"}, {"owner": "zajyrbek", "email": "zajyrbeksulajmanov@gmail.com", "problem_devices": 1, "total_devices": 3, "prob_tx_90d": 9, "prob_30d": 3, "prob_7d": 3, "lost_som": 465, "assets": "водомат-2"}, {"owner": "aytaliev", "email": "aitalievkgt@gmail.com", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 5, "prob_30d": 3, "prob_7d": 0, "lost_som": 220, "assets": "Кофе машина Талас"}, {"owner": "jumaliev", "email": "jumalievbaha45@gmail.com", "problem_devices": 1, "total_devices": 3, "prob_tx_90d": 3, "prob_30d": 0, "prob_7d": 0, "lost_som": 3, "assets": "Кара-Балта 1"}, {"owner": "khasanbaev", "email": "anvar1999@mail.ru", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 2, "prob_30d": 2, "prob_7d": 1, "lost_som": 130, "assets": "Пальма 6 (К2)"}, {"owner": "kurbanov", "email": "akramus1987@gmail.com", "problem_devices": 1, "total_devices": 1, "prob_tx_90d": 1, "prob_30d": 1, "prob_7d": 0, "lost_som": 20, "assets": "ИП Курбанов"}];
+
+const DATA = [{"device_id": "ESP32-D8132A734274", "asset_name": "", "owner": "", "fw": "2.2.1", "dev_status": "inactive", "prob_90d": 94, "prob_30d": 58, "prob_7d": 0, "lost_som": 6996, "offline_90d": 1276, "off_7d": 0, "total_tx_90d": 2954}, {"device_id": "ESP32-C82E1825E6E4", "asset_name": "GLYFE GYM", "owner": "dzhakypov", "fw": "1.0.7", "dev_status": "active", "prob_90d": 75, "prob_30d": 2, "prob_7d": 0, "lost_som": 2571, "offline_90d": 128, "off_7d": 7, "total_tx_90d": 620}, {"device_id": "ESP32-4CC3820C16CC", "asset_name": "Пена+ 1", "owner": "saidbekovemirlan", "fw": "2.2.1", "dev_status": "active", "prob_90d": 72, "prob_30d": 72, "prob_7d": 29, "lost_som": 4960, "offline_90d": 14, "off_7d": 2, "total_tx_90d": 673}, {"device_id": "ESP32-D8132A736224", "asset_name": "", "owner": "", "fw": "1.0.14", "dev_status": "inactive", "prob_90d": 62, "prob_30d": 9, "prob_7d": 0, "lost_som": 4470, "offline_90d": 42, "off_7d": 0, "total_tx_90d": 3364}, {"device_id": "ESP32-D8132A736898", "asset_name": "ИП Кубанычбек уулу 2", "owner": "kubanychbekuulu", "fw": "1.0.27", "dev_status": "active", "prob_90d": 47, "prob_30d": 19, "prob_7d": 4, "lost_som": 3046, "offline_90d": 434, "off_7d": 0, "total_tx_90d": 5331}, {"device_id": "ESP32-D8132A733E58", "asset_name": "Бахила Вендинг", "owner": "madelov", "fw": "2.0.1", "dev_status": "active", "prob_90d": 45, "prob_30d": 42, "prob_7d": 35, "lost_som": 670, "offline_90d": 14, "off_7d": 1, "total_tx_90d": 5500}, {"device_id": "ESP32-C82E1825CC90", "asset_name": "ИП Азаматов 14", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 41, "prob_30d": 15, "prob_7d": 0, "lost_som": 1460, "offline_90d": 22, "off_7d": 2, "total_tx_90d": 3119}, {"device_id": "ESP32-C82E1825D510", "asset_name": "ИП Кубанычбек уулу 3", "owner": "kubanychbekuulu", "fw": "1.0.26", "dev_status": "active", "prob_90d": 39, "prob_30d": 16, "prob_7d": 3, "lost_som": 3909, "offline_90d": 39, "off_7d": 1, "total_tx_90d": 3012}, {"device_id": "ESP32-D8132A732DD0", "asset_name": "ИП Кубанычбек уулу 1", "owner": "kubanychbekuulu", "fw": "1.0.27", "dev_status": "active", "prob_90d": 33, "prob_30d": 20, "prob_7d": 3, "lost_som": 2455, "offline_90d": 15, "off_7d": 0, "total_tx_90d": 5609}, {"device_id": "ESP32-4CC3820C2B0C", "asset_name": "karakol 3", "owner": "chekirov ", "fw": "1.0.34", "dev_status": "inactive", "prob_90d": 30, "prob_30d": 30, "prob_7d": 0, "lost_som": 2646, "offline_90d": 9, "off_7d": 0, "total_tx_90d": 1967}, {"device_id": "ESP32-C82E1825F264", "asset_name": "Автомойка Назар 2", "owner": "kuttubaeva", "fw": "1.0.14", "dev_status": "active", "prob_90d": 29, "prob_30d": 11, "prob_7d": 3, "lost_som": 1988, "offline_90d": 9, "off_7d": 2, "total_tx_90d": 2860}, {"device_id": "ESP32-D8132A736A68", "asset_name": "Каниет 2", "owner": "mambetkalievmelis", "fw": "1.0.14", "dev_status": "active", "prob_90d": 28, "prob_30d": 3, "prob_7d": 1, "lost_som": 1630, "offline_90d": 26, "off_7d": 3, "total_tx_90d": 3522}, {"device_id": "ESP32-C05D89DE0358", "asset_name": "Ростомер 1", "owner": "ksaralaev", "fw": "1.0.4", "dev_status": "inactive", "prob_90d": 24, "prob_30d": 15, "prob_7d": 5, "lost_som": 720, "offline_90d": 4, "off_7d": 0, "total_tx_90d": 24}, {"device_id": "ESP32-D8132A735794", "asset_name": "ИП Азаматов 11", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 24, "prob_30d": 6, "prob_7d": 4, "lost_som": 700, "offline_90d": 14, "off_7d": 3, "total_tx_90d": 3064}, {"device_id": "ESP32-4CC3820C1B00", "asset_name": "ИП Азизов 1", "owner": "Azizov ", "fw": "1.0.32", "dev_status": "active", "prob_90d": 23, "prob_30d": 14, "prob_7d": 1, "lost_som": 1502, "offline_90d": 8, "off_7d": 5, "total_tx_90d": 2151}, {"device_id": "ESP32-D8132A735FCC", "asset_name": "ИП Азаматов 13", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 22, "prob_30d": 0, "prob_7d": 0, "lost_som": 820, "offline_90d": 6, "off_7d": 0, "total_tx_90d": 2127}, {"device_id": "ESP32-D8132A735DDC", "asset_name": "Bassein 1", "owner": "dzhakypov", "fw": "1.0.8", "dev_status": "inactive", "prob_90d": 21, "prob_30d": 9, "prob_7d": 4, "lost_som": 1310, "offline_90d": 100, "off_7d": 22, "total_tx_90d": 416}, {"device_id": "ESP32-ECE3340892EC", "asset_name": "Пена+ 2", "owner": "saidbekovemirlan", "fw": "2.2.1", "dev_status": "active", "prob_90d": 20, "prob_30d": 20, "prob_7d": 12, "lost_som": 1650, "offline_90d": 6, "off_7d": 5, "total_tx_90d": 4673}, {"device_id": "ESP32-D8132A737314", "asset_name": "ИП Азаматов 10", "owner": "mazamatov", "fw": "1.0.14", "dev_status": "active", "prob_90d": 20, "prob_30d": 1, "prob_7d": 1, "lost_som": 1148, "offline_90d": 4, "off_7d": 1, "total_tx_90d": 3464}, {"device_id": "ESP32-C05D89DC8154", "asset_name": "ИП Омуралиева", "owner": "omuralieva", "fw": "1.0.27", "dev_status": "inactive", "prob_90d": 18, "prob_30d": 6, "prob_7d": 3, "lost_som": 1451, "offline_90d": 57, "off_7d": 4, "total_tx_90d": 131}, {"device_id": "ESP32-4CC3820C2C0C", "asset_name": "ИП Куванычбек 2", "owner": "kuvanychbekov", "fw": "2.2.0", "dev_status": "active", "prob_90d": 18, "prob_30d": 10, "prob_7d": 1, "lost_som": 1695, "offline_90d": 44, "off_7d": 8, "total_tx_90d": 497}, {"device_id": "ESP32-C82E1825AF74", "asset_name": "Самомой 1", "owner": "asylbekov", "fw": "1.0.15", "dev_status": "active", "prob_90d": 17, "prob_30d": 14, "prob_7d": 12, "lost_som": 1085, "offline_90d": 19, "off_7d": 1, "total_tx_90d": 1330}, {"device_id": "ESP32-C82E1825E8A0", "asset_name": "Каниет 1", "owner": "mambetkalievmelis", "fw": "1.0.14", "dev_status": "active", "prob_90d": 17, "prob_30d": 7, "prob_7d": 1, "lost_som": 750, "offline_90d": 308, "off_7d": 3, "total_tx_90d": 2916}, {"device_id": "ESP32-D8132A733170", "asset_name": "Самомой 2", "owner": "asylbekov", "fw": "1.0.8", "dev_status": "active", "prob_90d": 15, "prob_30d": 4, "prob_7d": 1, "lost_som": 1015, "offline_90d": 7, "off_7d": 0, "total_tx_90d": 3675}, {"device_id": "ESP32-D8132A731C98", "asset_name": "Самомой 5", "owner": "asylbekov", "fw": "1.0.8", "dev_status": "active", "prob_90d": 15, "prob_30d": 6, "prob_7d": 1, "lost_som": 1960, "offline_90d": 130, "off_7d": 0, "total_tx_90d": 3589}, {"device_id": "ESP32-D8132A72FF7C", "asset_name": "Автомойка Назар 1", "owner": "kuttubaeva", "fw": "1.0.14", "dev_status": "active", "prob_90d": 13, "prob_30d": 7, "prob_7d": 1, "lost_som": 600, "offline_90d": 18, "off_7d": 2, "total_tx_90d": 3024}, {"device_id": "ESP32-C82E1825FCCC", "asset_name": "Ауца главный корпус", "owner": "baygazieva", "fw": "2.2.2", "dev_status": "inactive", "prob_90d": 13, "prob_30d": 1, "prob_7d": 1, "lost_som": 870, "offline_90d": 17, "off_7d": 2, "total_tx_90d": 1176}, {"device_id": "ESP32-C82E1825DE00", "asset_name": "Самомой 4", "owner": "asylbekov", "fw": "1.0.8", "dev_status": "active", "prob_90d": 13, "prob_30d": 7, "prob_7d": 2, "lost_som": 1060, "offline_90d": 7, "off_7d": 0, "total_tx_90d": 4296}, {"device_id": "ESP32-C82E1825E5BC", "asset_name": "Самомой 3", "owner": "asylbekov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 13, "prob_30d": 2, "prob_7d": 1, "lost_som": 1522, "offline_90d": 61, "off_7d": 0, "total_tx_90d": 3619}, {"device_id": "ESP32-C82E1825F63C", "asset_name": "ИП Дуйшеев 2", "owner": "duisheev", "fw": "1.0.27", "dev_status": "active", "prob_90d": 13, "prob_30d": 8, "prob_7d": 2, "lost_som": 1423, "offline_90d": 17, "off_7d": 2, "total_tx_90d": 1537}, {"device_id": "ESP32-D8132A731E0C", "asset_name": "Ауца колледж", "owner": "baygazieva", "fw": "2.2.2", "dev_status": "inactive", "prob_90d": 12, "prob_30d": 0, "prob_7d": 0, "lost_som": 969, "offline_90d": 13, "off_7d": 3, "total_tx_90d": 1587}, {"device_id": "ESP32-FCE8C0E0C7C4", "asset_name": "Тамга", "owner": "konushbekov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 12, "prob_30d": 12, "prob_7d": 3, "lost_som": 1145, "offline_90d": 58, "off_7d": 5, "total_tx_90d": 4055}, {"device_id": "ESP32-C82E1825CFAC", "asset_name": "ИП Усубалиева 3", "owner": "usubalieva", "fw": "1.0.32", "dev_status": "active", "prob_90d": 12, "prob_30d": 7, "prob_7d": 0, "lost_som": 1300, "offline_90d": 20, "off_7d": 0, "total_tx_90d": 2600}, {"device_id": "ESP32-C82E1825EA68", "asset_name": "ИП Тагайбеков 2 - новый", "owner": "tagaibekov", "fw": "1.0.27", "dev_status": "active", "prob_90d": 12, "prob_30d": 3, "prob_7d": 0, "lost_som": 430, "offline_90d": 65, "off_7d": 2, "total_tx_90d": 234}, {"device_id": "ESP32-4CC3820C19C8", "asset_name": "4.4", "owner": "Zholmatov", "fw": "2.0.2", "dev_status": "active", "prob_90d": 11, "prob_30d": 11, "prob_7d": 11, "lost_som": 460, "offline_90d": 6, "off_7d": 5, "total_tx_90d": 555}, {"device_id": "ESP32-D8132A7371E0", "asset_name": "ИП Азизов 2", "owner": "Azizov ", "fw": "1.0.32", "dev_status": "active", "prob_90d": 11, "prob_30d": 9, "prob_7d": 7, "lost_som": 675, "offline_90d": 9, "off_7d": 5, "total_tx_90d": 2985}, {"device_id": "ESP32-C82E1825D8CC", "asset_name": "ИП Азаматов 5", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 10, "prob_30d": 4, "prob_7d": 3, "lost_som": 380, "offline_90d": 6, "off_7d": 0, "total_tx_90d": 1552}, {"device_id": "ESP32-D8132A72F1EC", "asset_name": "ИП Саидбеков 3 - тест на замену", "owner": "saidbekovemirlan", "fw": "1.0.27", "dev_status": "active", "prob_90d": 9, "prob_30d": 5, "prob_7d": 2, "lost_som": 462, "offline_90d": 28, "off_7d": 2, "total_tx_90d": 3622}, {"device_id": "ESP32-D8132A730334", "asset_name": "ИП Усубалиева 2", "owner": "usubalieva", "fw": "1.0.26", "dev_status": "active", "prob_90d": 9, "prob_30d": 2, "prob_7d": 2, "lost_som": 445, "offline_90d": 17, "off_7d": 0, "total_tx_90d": 2193}, {"device_id": "ESP32-ECE33408C294", "asset_name": "ИП Исаев 2", "owner": "isaev", "fw": "1.0.28", "dev_status": "active", "prob_90d": 8, "prob_30d": 5, "prob_7d": 4, "lost_som": 380, "offline_90d": 336, "off_7d": 6, "total_tx_90d": 2191}, {"device_id": "ESP32-D8132A733490", "asset_name": "Таманбаев 1", "owner": "tamanbaev", "fw": "1.0.26", "dev_status": "active", "prob_90d": 8, "prob_30d": 0, "prob_7d": 0, "lost_som": 342, "offline_90d": 11, "off_7d": 0, "total_tx_90d": 3758}, {"device_id": "ESP32-ECE3340909C0", "asset_name": "Karakol 1", "owner": "chekirov ", "fw": "1.0.34", "dev_status": "active", "prob_90d": 7, "prob_30d": 4, "prob_7d": 0, "lost_som": 820, "offline_90d": 13, "off_7d": 1, "total_tx_90d": 4895}, {"device_id": "ESP32-C82E1825F034", "asset_name": "Таманбаев 2", "owner": "tamanbaev", "fw": "1.0.26", "dev_status": "active", "prob_90d": 7, "prob_30d": 0, "prob_7d": 0, "lost_som": 335, "offline_90d": 8, "off_7d": 0, "total_tx_90d": 4397}, {"device_id": "ESP32-C82E1825F740", "asset_name": "Baksaray 2", "owner": "dzhakypov", "fw": "1.0.8", "dev_status": "inactive", "prob_90d": 7, "prob_30d": 0, "prob_7d": 0, "lost_som": 260, "offline_90d": 10, "off_7d": 0, "total_tx_90d": 64}, {"device_id": "ESP32-D8132A736A54", "asset_name": "Кресло 2", "owner": "aijan.japarova", "fw": "1.0.6", "dev_status": "active", "prob_90d": 7, "prob_30d": 1, "prob_7d": 0, "lost_som": 640, "offline_90d": 4, "off_7d": 0, "total_tx_90d": 240}, {"device_id": "ESP32-ECE3340A61C0", "asset_name": "ИП Куванычбеков 3", "owner": "kuvanychbekov", "fw": "2.1.9", "dev_status": "active", "prob_90d": 7, "prob_30d": 7, "prob_7d": 0, "lost_som": 550, "offline_90d": 37, "off_7d": 8, "total_tx_90d": 350}, {"device_id": "ESP32-C82E1825DC94", "asset_name": "ИП Азаматов 9", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 6, "prob_30d": 2, "prob_7d": 0, "lost_som": 240, "offline_90d": 5, "off_7d": 0, "total_tx_90d": 1994}, {"device_id": "ESP32-C82E1825F40C", "asset_name": "Каниет 3", "owner": "mambetkalievmelis", "fw": "1.0.14", "dev_status": "active", "prob_90d": 6, "prob_30d": 1, "prob_7d": 0, "lost_som": 340, "offline_90d": 21, "off_7d": 3, "total_tx_90d": 2728}, {"device_id": "ESP32-4CC3820C4F6C", "asset_name": "ИП Абдилашим 2", "owner": "ayudilashim", "fw": "1.0.34", "dev_status": "active", "prob_90d": 6, "prob_30d": 6, "prob_7d": 0, "lost_som": 180, "offline_90d": 2, "off_7d": 0, "total_tx_90d": 629}, {"device_id": "ESP32-4CC3820C18A8", "asset_name": "ИП Азаматов 2", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 6, "prob_30d": 6, "prob_7d": 5, "lost_som": 200, "offline_90d": 2, "off_7d": 0, "total_tx_90d": 1959}, {"device_id": "ESP32-4CC3820C5C8C", "asset_name": "ИП Куванычбеков 1", "owner": "kuvanychbekov", "fw": "2.2.0", "dev_status": "active", "prob_90d": 6, "prob_30d": 6, "prob_7d": 0, "lost_som": 450, "offline_90d": 43, "off_7d": 6, "total_tx_90d": 559}, {"device_id": "ESP32-C82E1825F6B4", "asset_name": "Кофе машина Талас", "owner": "aytaliev", "fw": "2.1.6", "dev_status": "inactive", "prob_90d": 5, "prob_30d": 3, "prob_7d": 0, "lost_som": 220, "offline_90d": 86, "off_7d": 2, "total_tx_90d": 1326}, {"device_id": "ESP32-FCE8C0E0B248", "asset_name": "ИП Азизов 3", "owner": "Azizov ", "fw": "1.0.34", "dev_status": "active", "prob_90d": 5, "prob_30d": 5, "prob_7d": 3, "lost_som": 173, "offline_90d": 5, "off_7d": 5, "total_tx_90d": 4249}, {"device_id": "ESP32-C82E1825E90C", "asset_name": "Таманбаев 3", "owner": "tamanbaev", "fw": "1.0.26", "dev_status": "active", "prob_90d": 4, "prob_30d": 0, "prob_7d": 0, "lost_som": 260, "offline_90d": 13, "off_7d": 0, "total_tx_90d": 3564}, {"device_id": "ESP32-4CC3820C2C78", "asset_name": "Эрбол 1.1", "owner": "Zholmatov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 4, "prob_30d": 4, "prob_7d": 0, "lost_som": 140, "offline_90d": 60, "off_7d": 9, "total_tx_90d": 5459}, {"device_id": "ESP32-ECE334093168", "asset_name": "karakol 2", "owner": "chekirov ", "fw": "1.0.34", "dev_status": "active", "prob_90d": 4, "prob_30d": 2, "prob_7d": 0, "lost_som": 310, "offline_90d": 8, "off_7d": 1, "total_tx_90d": 5251}, {"device_id": "ESP32-4CC3820D4664", "asset_name": "ИП Исаев 5", "owner": "isaev", "fw": "1.0.28", "dev_status": "active", "prob_90d": 4, "prob_30d": 2, "prob_7d": 0, "lost_som": 230, "offline_90d": 82, "off_7d": 7, "total_tx_90d": 2203}, {"device_id": "ESP32-4CC3820D3188", "asset_name": "3.3", "owner": "Zholmatov", "fw": "2.0.2", "dev_status": "active", "prob_90d": 4, "prob_30d": 4, "prob_7d": 4, "lost_som": 110, "offline_90d": 5, "off_7d": 4, "total_tx_90d": 560}, {"device_id": "ESP32-4CC3820C57F8", "asset_name": "ИП Исаев 1", "owner": "isaev", "fw": "1.0.28", "dev_status": "active", "prob_90d": 4, "prob_30d": 2, "prob_7d": 2, "lost_som": 330, "offline_90d": 81, "off_7d": 6, "total_tx_90d": 1966}, {"device_id": "ESP32-FCB46773E1C4", "asset_name": "водомат-2", "owner": "zajyrbek", "fw": "1.0.4", "dev_status": "active", "prob_90d": 3, "prob_30d": 1, "prob_7d": 1, "lost_som": 155, "offline_90d": 44, "off_7d": 12, "total_tx_90d": 67}, {"device_id": "ESP32-4CC3820C20E4", "asset_name": "ИП Усубалиева 1", "owner": "usubalieva", "fw": "1.0.32", "dev_status": "active", "prob_90d": 3, "prob_30d": 2, "prob_7d": 1, "lost_som": 150, "offline_90d": 21, "off_7d": 0, "total_tx_90d": 1383}, {"device_id": "ESP32-ECE33408F344", "asset_name": "Эрбол 2.2", "owner": "Zholmatov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 3, "prob_30d": 2, "prob_7d": 0, "lost_som": 220, "offline_90d": 62, "off_7d": 9, "total_tx_90d": 4418}, {"device_id": "ESP32-4CC3820C1DCC", "asset_name": "Coffee #3 Premium", "owner": "tretyakov", "fw": "2.2.1", "dev_status": "active", "prob_90d": 3, "prob_30d": 0, "prob_7d": 0, "lost_som": 180, "offline_90d": 13, "off_7d": 1, "total_tx_90d": 98}, {"device_id": "ESP32-ECE3340A1DB4", "asset_name": "Кристал 1", "owner": "kerim", "fw": "1.0.34", "dev_status": "active", "prob_90d": 3, "prob_30d": 3, "prob_7d": 2, "lost_som": 160, "offline_90d": 0, "off_7d": 0, "total_tx_90d": 2409}, {"device_id": "ESP32-D8132A732134", "asset_name": "ИП Азаматов 1", "owner": "mazamatov", "fw": "1.0.14", "dev_status": "active", "prob_90d": 3, "prob_30d": 1, "prob_7d": 1, "lost_som": 7020, "offline_90d": 1, "off_7d": 0, "total_tx_90d": 2087}, {"device_id": "ESP32-D8132A72FF2C", "asset_name": "ИП Усубалиева 4", "owner": "usubalieva", "fw": "1.0.32", "dev_status": "active", "prob_90d": 2, "prob_30d": 2, "prob_7d": 1, "lost_som": 110, "offline_90d": 30, "off_7d": 0, "total_tx_90d": 1885}, {"device_id": "ESP32-C82E1825EBC8", "asset_name": "ИП Азаматов  12", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 2, "prob_30d": 1, "prob_7d": 1, "lost_som": 40, "offline_90d": 9, "off_7d": 0, "total_tx_90d": 2292}, {"device_id": "ESP32-C82E1825E450", "asset_name": "ИП Азаматов 7", "owner": "mazamatov", "fw": "1.0.26", "dev_status": "active", "prob_90d": 2, "prob_30d": 0, "prob_7d": 0, "lost_som": 30, "offline_90d": 8, "off_7d": 0, "total_tx_90d": 1118}, {"device_id": "ESP32-4CC3820C5B04", "asset_name": "Пальма 6 (К2)", "owner": "khasanbaev", "fw": "2.2.2", "dev_status": "active", "prob_90d": 2, "prob_30d": 2, "prob_7d": 1, "lost_som": 130, "offline_90d": 79, "off_7d": 55, "total_tx_90d": 63}, {"device_id": "ESP32-4CC3820C3210", "asset_name": "Кристал 3", "owner": "kerim", "fw": "1.0.34", "dev_status": "active", "prob_90d": 2, "prob_30d": 2, "prob_7d": 0, "lost_som": 120, "offline_90d": 0, "off_7d": 0, "total_tx_90d": 2500}, {"device_id": "ESP32-ECE33408F078", "asset_name": "Кристал 2", "owner": "kerim", "fw": "1.0.34", "dev_status": "active", "prob_90d": 2, "prob_30d": 2, "prob_7d": 2, "lost_som": 80, "offline_90d": 0, "off_7d": 0, "total_tx_90d": 2938}, {"device_id": "ESP32-ECE334090E6C", "asset_name": "Coffee 2 Альтаир", "owner": "tretyakov", "fw": "2.2.1", "dev_status": "active", "prob_90d": 2, "prob_30d": 0, "prob_7d": 0, "lost_som": 200, "offline_90d": 25, "off_7d": 2, "total_tx_90d": 169}, {"device_id": "ESP32-ECE334090E70", "asset_name": "Силомер", "owner": "Aitmatov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 2, "prob_30d": 0, "prob_7d": 0, "lost_som": 40, "offline_90d": 8, "off_7d": 0, "total_tx_90d": 704}, {"device_id": "ESP32-ECE334092D50", "asset_name": "Силомер 2", "owner": "Aitmatov", "fw": "1.0.34", "dev_status": "active", "prob_90d": 1, "prob_30d": 0, "prob_7d": 0, "lost_som": 20, "offline_90d": 6, "off_7d": 0, "total_tx_90d": 960}, {"device_id": "ESP32-4CC3820C2110", "asset_name": "Coffee #4 Военторг", "owner": "tretyakov", "fw": "2.2.1", "dev_status": "inactive", "prob_90d": 1, "prob_30d": 1, "prob_7d": 1, "lost_som": 150, "offline_90d": 19, "off_7d": 7, "total_tx_90d": 31}, {"device_id": "ESP32-4CC3820C2430", "asset_name": "ИП Курбанов", "owner": "kurbanov", "fw": "1.0.34", "dev_status": "inactive", "prob_90d": 1, "prob_30d": 1, "prob_7d": 0, "lost_som": 20, "offline_90d": 19, "off_7d": 2, "total_tx_90d": 6}, {"device_id": "ESP32-FCE8C0E1AD74", "asset_name": "", "owner": "", "fw": "2.0.1", "dev_status": "inactive", "prob_90d": 1, "prob_30d": 0, "prob_7d": 0, "lost_som": 1, "offline_90d": 8, "off_7d": 0, "total_tx_90d": 17}, {"device_id": "ESP32-4CC3820D47A4", "asset_name": "karakol 4", "owner": "chekirov ", "fw": "1.0.34", "dev_status": "active", "prob_90d": 1, "prob_30d": 1, "prob_7d": 0, "lost_som": 40, "offline_90d": 5, "off_7d": 1, "total_tx_90d": 4815}, {"device_id": "ESP32-D8132A7325EC", "asset_name": "coffee 1 Касабланка", "owner": "tretyakov", "fw": "2.2.1", "dev_status": "active", "prob_90d": 1, "prob_30d": 0, "prob_7d": 0, "lost_som": 1, "offline_90d": 12, "off_7d": 1, "total_tx_90d": 64}, {"device_id": "ESP32-C82E1825FCE0", "asset_name": "Кара-Балта 1", "owner": "jumaliev", "fw": "1.0.34", "dev_status": "active", "prob_90d": 1, "prob_30d": 0, "prob_7d": 0, "lost_som": 1, "offline_90d": 11, "off_7d": 0, "total_tx_90d": 1621}, {"device_id": "ESP32-C82E1825F568", "asset_name": "ИП Исаев 3", "owner": "isaev", "fw": "1.0.28", "dev_status": "active", "prob_90d": 1, "prob_30d": 0, "prob_7d": 0, "lost_som": 80, "offline_90d": 86, "off_7d": 8, "total_tx_90d": 2227}];
+
+// Metrics
+const metricsEl = document.getElementById('metrics');
+const failRate = (SUMMARY.problem_tx_90d / SUMMARY.total_tx_90d * 100).toFixed(2);
+const metricsData = [
+  { label: 'Всего устройств', value: SUMMARY.total_devices, cls: 'blue' },
+  { label: 'Активных', value: SUMMARY.active_devices, cls: 'green' },
+  { label: 'Проблемных TX (90д)', value: SUMMARY.problem_tx_90d.toLocaleString('ru'), cls: 'red' },
+  { label: 'Потери (сом)', value: SUMMARY.lost_som_90d.toLocaleString('ru'), cls: 'orange' },
+  { label: 'Всего TX (90д)', value: SUMMARY.total_tx_90d.toLocaleString('ru'), cls: 'blue' },
+  { label: '% отказов', value: failRate + '%', cls: parseFloat(failRate) > 1 ? 'red' : 'green' },
+];
+metricsEl.innerHTML = metricsData.map(m => `
+  <div class="metric">
+    <div class="metric-label">${m.label}</div>
+    <div class="metric-value ${m.cls}">${m.value}</div>
+  </div>
+`).join('');
+
+// Table
+const tbody = document.querySelector('#problem-table tbody');
+const maxProb = Math.max(...DATA.map(d => d.prob_90d));
+
+DATA.forEach((d, i) => {
+  const pct = d.total_tx_90d > 0 ? (d.prob_90d / d.total_tx_90d * 100).toFixed(1) : '—';
+  const pctNum = parseFloat(pct) || 0;
+  const pctBadge = pctNum > 10 ? 'badge-red' : pctNum > 5 ? 'badge-orange' : pctNum > 2 ? 'badge-yellow' : 'badge-green';
+  
+  let trend = '—', trendClass = 'trend-flat';
+  if (d.prob_7d > d.prob_30d / 4) { trend = '📈 растёт'; trendClass = 'trend-up'; }
+  else if (d.prob_7d === 0 && d.prob_30d > 0) { trend = '📉 утихает'; trendClass = 'trend-down'; }
+  else if (d.prob_7d === 0 && d.prob_30d === 0) { trend = '✅ тихо'; trendClass = 'trend-down'; }
+  else { trend = '➡️ стабильно'; }
+
+  const statusBadge = d.dev_status === 'active' ? 'badge-green' : 'badge-gray';
+  const fwOld = d.fw && (d.fw.startsWith('1.0') || d.fw === '2.0.1');
+  const fwBadge = fwOld ? 'badge-orange' : 'badge-blue';
+
+  tbody.innerHTML += `<tr>
+    <td>${i + 1}</td>
+    <td><strong>${d.asset_name || d.device_id}</strong></td>
+    <td>${d.owner || '—'}</td>
+    <td><span class="badge ${fwBadge}">${d.fw || '?'}</span></td>
+    <td><span class="badge ${statusBadge}">${d.dev_status}</span></td>
+    <td><strong>${d.prob_90d}</strong></td>
+    <td>${d.prob_30d}</td>
+    <td>${d.prob_7d}</td>
+    <td class="${trendClass}">${trend}</td>
+    <td>${d.lost_som.toLocaleString('ru')} сом</td>
+    <td>${d.offline_90d}</td>
+    <td>${d.total_tx_90d.toLocaleString('ru')}</td>
+    <td><span class="badge ${pctBadge}">${pct}%</span></td>
+  </tr>`;
+});
+
+// Owner table
+const otbody = document.querySelector('#owner-table tbody');
+OWNERS.forEach((o, i) => {
+  let trend = '—', trendClass = 'trend-flat';
+  if (o.prob_7d > o.prob_30d / 4) { trend = '📈 растёт'; trendClass = 'trend-up'; }
+  else if (o.prob_7d === 0 && o.prob_30d > 0) { trend = '📉 утихает'; trendClass = 'trend-down'; }
+  else if (o.prob_7d === 0 && o.prob_30d === 0) { trend = '✅ тихо'; trendClass = 'trend-down'; }
+  else { trend = '➡️ стабильно'; }
+
+  const urgency = o.prob_7d > 20 ? 'badge-red' : o.prob_7d > 5 ? 'badge-orange' : o.prob_7d > 0 ? 'badge-yellow' : 'badge-gray';
+
+  otbody.innerHTML += `<tr>
+    <td>${i + 1}</td>
+    <td><strong>${o.owner}</strong> <span class="badge ${urgency}">${o.prob_7d > 20 ? '🔥 СРОЧНО' : o.prob_7d > 5 ? '⚠️ ВНИМАНИЕ' : o.prob_7d > 0 ? 'активно' : 'тихо'}</span></td>
+    <td><a href="mailto:${o.email}" style="color:var(--blue);text-decoration:none">${o.email}</a></td>
+    <td>${o.total_devices}</td>
+    <td>${o.problem_devices} / ${o.total_devices}</td>
+    <td><strong>${o.prob_tx_90d}</strong></td>
+    <td>${o.prob_30d}</td>
+    <td>${o.prob_7d}</td>
+    <td class="${trendClass}">${trend}</td>
+    <td>${o.lost_som.toLocaleString('ru')} сом</td>
+    <td style="max-width:300px;white-space:normal;font-size:0.8rem;color:var(--muted)">${o.assets}</td>
+  </tr>`;
+});
+
+document.getElementById('generated').textContent += ' | Сгенерировано: ' + new Date().toLocaleString('ru-RU', {timeZone: 'Asia/Bishkek'});
+document.getElementById('footer').textContent = 'IoT Solutions — Internal Device Health Report | ' + new Date().toISOString().split('T')[0];
+</script>
+</body>
+</html>
